@@ -19,41 +19,84 @@ import requests
 
 
 # =============================================================================
-#  DEIN API-TEIL
+#  Mein API-TEIL
 # =============================================================================
 
-BASE_URL = "https://api.openligadb.de"          # OpenLigaDB braucht keinen API-Key
+# Die Basis-URL der OpenLigaDB-Schnittstelle. 
+# Da es sich um eine öffentliche API handelt, wird kein geheimer API-Key benötigt.
+BASE_URL = "https://api.openligadb.de"          
 
 
 def get_table(league, season):
-    # --> Tabelle holen, z.B. https://api.openligadb.de/getbltable/bl1/2026
+    """
+    Diese Funktion holt die aktuelle Tabelle für eine bestimmte Liga und Saison.
+    Beispiel-Parameter: league = "bl1", season = 2026
+    """
+    # Erstellt die vollständige Internet-Adresse (URL) für den Tabellen-Abruf
     url = f"{BASE_URL}/getbltable/{league}/{season}"
+    
+    # Sendet eine HTTP-Get-Anfrage an den Server (mit einem Zeitlimit von 10 Sekunden)
     response = requests.get(url, timeout=10)
-    response.raise_for_status()                 # --> Fehler, wenn die API nicht 200 sagt
+    
+    # Prüft, ob die Anfrage erfolgreich war. Wenn der Server z.B. einen Fehler 
+    # (wie 404 Not Found oder 500 Server Error) zurückgibt, bricht das Programm hier ab.
+    response.raise_for_status()                 
+    
+    # Wandelt die empfangenen JSON-Daten (Rohdaten im Textformat) 
+    # in ein verständliches Python-Dictionary / eine Liste um
     data = response.json()
+    
+    # Gibt die fertigen Daten zurück an das Hauptprogramm
     return data
 
 
 def get_matches(league, season, matchday):
-    # --> Alle Spiele von einem Spieltag holen
+    """
+    Diese Funktion holt alle Spiele eines bestimmten Spieltags für eine Liga und Saison.
+    Beispiel: Alle Spiele vom 11. Spieltag der Bundesliga 2026.
+    """
+    # Baut die URL für die Spieldaten des entsprechenden Spieltags zusammen
     url = f"{BASE_URL}/getmatchdata/{league}/{season}/{matchday}"
+    
+    # Sendet die Anfrage an den Server
     response = requests.get(url, timeout=10)
+    
+    # Wirft einen Fehler, falls die Anfrage fehlschlägt
     response.raise_for_status()
+    
+    # Konvertiert das Ergebnis in ein nutzbares Python-Format
     data = response.json()
+    
+    # Gibt die Spielliste zurück
     return data
 
 
 def get_current_matchday(league):
-    # --> Welcher Spieltag gerade ist, z.B. 11
+    """
+    Diese Funktion fragt bei der API an, welcher Spieltag in der gewählten Liga 
+    gerade aktuell (heute) gespielt wird.
+    """
+    # Baut die URL für die aktuelle Gruppe/den aktuellen Spieltag zusammen
     url = f"{BASE_URL}/getcurrentgroup/{league}"
+    
+    # Sendet die Anfrage an den Server
     response = requests.get(url, timeout=10)
+    
+    # Wirft einen Fehler bei Problemen
     response.raise_for_status()
+    
+    # Wandelt die Antwort in ein Python-Objekt (Dictionary) um
     data = response.json()
+    
+    # Holt aus den Daten gezielt den Wert für die ID des aktuellen Spieltags 
+    # (z. B. die Zahl 11) heraus und gibt ihn zurück
     return data["groupOrderID"]
 
 
+
 # =============================================================================
-#  GUI  (ab hier nichts aendern noetig)
+# Api-Teil Fertig
+#  GUI-Teil beginnt
 # =============================================================================
 
 try:
@@ -173,13 +216,21 @@ class BundesligaViewer(tk.Tk):  # pylint: disable=too-many-instance-attributes
         league_box = ttk.Combobox(top_bar, textvariable=self.league_var,
                                   values=list(LEAGUES), state="readonly", width=13)
         league_box.pack(side="left")
-        league_box.bind("<<ComboboxSelected>>", lambda e: self.load_season())
+        league_box.bind("<<ComboboxSelected>>", self._on_league_selected)
 
         ttk.Label(top_bar, text="Saison").pack(side="left", padx=(12, 4))
-        seasons = [_season_name(y) for y in range(self.season_now, self.season_now - 15, -1)]
+        self.seasons_by_league = {
+            "bl1": [_season_name(y) for y in range(self.season_now, self.season_now - 15, -1)],
+            "bl2": [_season_name(y) for y in range(self.season_now, self.season_now - 15, -1)],
+            # OpenLigaDB has no table data for the 3. Liga season 2022.
+            "bl3": [_season_name(y) for y in range(
+                self.season_now, max(self.season_now - 15, 2023) - 1, -1)],
+        }
+        seasons = self.seasons_by_league[LEAGUES[self.league_var.get()]]
         self.season_var = tk.StringVar(value=seasons[0])
         season_box = ttk.Combobox(top_bar, textvariable=self.season_var,
                                   values=seasons, state="readonly", width=8)
+        self.season_box = season_box
         season_box.pack(side="left")
         season_box.bind("<<ComboboxSelected>>", lambda e: self.load_season())
 
@@ -196,6 +247,14 @@ class BundesligaViewer(tk.Tk):  # pylint: disable=too-many-instance-attributes
         self.load_btn = ttk.Button(top_bar, text="REFRESH", style="Accent.TButton",
                                    command=self.load_season)
         self.load_btn.pack(side="left", padx=(20, 0))
+
+    def _on_league_selected(self, _event=None):
+        """Updates the available seasons when the league changes."""
+        seasons = self.seasons_by_league[self._league()]
+        self.season_box.configure(values=seasons)
+        if self.season_var.get() not in seasons:
+            self.season_var.set(seasons[0])
+        self.load_season()
 
     def _build_main_area(self):
         paned = ttk.PanedWindow(self, orient="horizontal")
