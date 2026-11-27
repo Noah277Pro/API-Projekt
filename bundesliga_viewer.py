@@ -1,10 +1,6 @@
-"""
-bundesliga_viewer.py  -  Bundesliga Viewer (alles in einer Datei)
 
-Starten:  python bundesliga_viewer.py
-Logos:    pip install pillow   (optional - ohne geht's auch, nur ohne Vereinslogos)
-OBEN:  dein API-Teil  -> get_table(), get_matches(), get_current_matchday()
-UNTEN: die GUI        -> musst du nicht anfassen
+#OBEN:  Api_Teil
+#UNTEN: die GUI
 """
 import io
 import queue
